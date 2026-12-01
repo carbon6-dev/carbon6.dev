@@ -27,7 +27,7 @@
 <ul>
 <li><strong>Subagent:</strong> a child session started by a tool call, rather than by you branching off (that is a side chat). It is still <code>parent_id</code> plus <code>parent_call_id</code>. Its parent may itself be a subagent. The <strong>main agent</strong> is the top-level session at the root of the tree.</li>
 <li><strong>Delegation:</strong> one request that starts a turn in a subagent. It comes from a <code>Task</code> call (the first one), a <code>SendMessage</code> call from its parent, or a message from you. Each delegation causes one turn.</li>
-<li><strong>Report:</strong> the final assistant text of a delegation's turn, if that turn completed.</li>
+<li><strong>Report:</strong> the final nonempty assistant message of the final turn. No explicit report tool or special wording is required; local waiters and remote relays use the same extraction.</li>
 <li><strong>Outcome:</strong> how a delegation's turn ended: <code>completed</code>, <code>interrupted</code>, <code>failed</code> or <code>lost</code> (the existing <code>TurnEndReason</code>).</li>
 <li><strong>Waiting call:</strong> a foreground <code>Task</code> or <code>SendMessage</code> call in the parent that has not returned yet. It waits on exactly one delegation.</li>
 </ul>
@@ -64,6 +64,25 @@
 <li><strong>Journal trimming</strong> drops a child only once its root is trimmed.</li>
 </ul>
 <h2 id="5-lifecycle">5. Lifecycle</h2>
+<h3 id="notice-semantics">Notice semantics</h3>
+<p>A delegation finishes only after its foreground turn, counted background work,
+and the follow-up turn consuming waking task notices have settled. A turn that
+ends while that work remains may send a <strong>progress</strong> notice; it is not a
+completion or a reportless failure. Progress is keyed by the child's turn so
+retries cannot repeat it.</p>
+<p>Each delegation/background-task identity receives at most one terminal report.
+The background-task notice carries the last turn's final report, not the opening
+plan. A genuinely empty final response is reported once as <code>completed with no output</code>. Parent journal notices and child <code>SubagentReported</code> receipts survive
+worker recovery; the head claims remote obligations and enqueues their reports
+in one transaction. A terminal background-task event and its notice obligation
+are also journaled together, so a restart cannot mistake the gap before notice
+delivery for completion. Continuing a finished child creates a new delegation.</p>
+<p>A normal end with no assistant text is <strong>completed with no output</strong>, not a
+failed background task. Only a real run error, interruption/cancellation, worker
+loss, or an exhausted run limit makes a delegation unsuccessful. Earlier tool
+failures that the agent recovered from never change that outcome; successful
+reports may include <code>Errors: n (last: …)</code> as informational diagnostics. The
+terminal background task uses the same success/failure decision as its report.</p>
 <pre><code>          Task / SendMessage call, or your message
                         │
          ┌──────────► running ◄───────────────┐
