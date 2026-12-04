@@ -25,6 +25,29 @@ need it too. A missing compressor fails the build rather than shipping an
 uncompressed release. <code>sh scripts/precompress-ui.sh [dist-directory]</code> can also be
 used by size checks; an absent dist directory is a no-op. Test with
 <code>sh scripts/test-precompress-ui.sh</code>.</p>
+<p><strong>One UI per CI run:</strong> the early <code>ui</code> job on Ubuntu 24.04 runs <code>make ui</code> once,
+checks <code>scripts/ui-size.sh</code>, then uploads <code>ui-dist</code>. Edge/dry-run builds select
+<code>ui-edge</code>; release commits select the full <code>ui-release</code> profile before CI tags
+them. Both Linux architectures and macOS download the very same bytes into
+<code>crates/c6-ui/dist</code>, including every Brotli sidecar. Native packaging no longer
+installs or runs Trunk. <code>c6-head</code>'s rust-embed derives its assets from
+<code>../c6-ui/dist</code>; its build script watches that directory but never builds it.</p>
+<p><code>C6_UI_PREBUILT=1</code> makes the <code>ui</code> Make target <strong>verify instead of build</strong>.
+<code>scripts/ui-artifact.py</code> checks a sibling <code>ui-manifest.json</code> (outside the embedded
+directory), matching the checkout's full commit, <code>UI_CARGO_PROFILE</code>, exact file
+set and SHA-256 of every file. Missing HTML/WASM/sidecars, symlinks, a missing
+manifest, stale extra files or changed bytes fail closed, with no Trunk fallback.
+The head build script repeats verification when prebuilt mode is enabled,
+including when invoked directly through Cargo. Without that opt-in, local
+<code>make ui</code>, <code>make build</code> and packaging keep rebuilding the UI as before.
+Publishing downloads only package artifacts, not <code>ui-dist</code>. Guard regressions
+run with <code>python3 scripts/test-ui-artifact.py</code> (also run in the UI job).</p>
+<p>This shares built assets, not source analysis: Test's wasm clippy remains
+independent and unchanged. Packaging jobs now wait for <code>ui</code>, so their shorter
+durations do not equal end-to-end savings; the single UI build remains on the
+critical path. Artifact transfer and hashing add overhead, and the shared job
+is a dependency for all packages. The existing UI size ratchet applies to the
+selected profile, including edge; no budget increase is implicit in this change.</p>
 <p>The head embeds originals and sidecars. It negotiates <code>Accept-Encoding</code> qvalues,
 explicit exclusions, wildcards and identity, serves Brotli only when acceptable,
 and sends <code>Vary: Accept-Encoding</code> even for the original representation. MIME and
@@ -94,12 +117,15 @@ instead of trapping. Test the loader with
 <table><thead><tr><th>Job</th><th>Runner</th><th>Does</th></tr></thead><tbody>
 <tr><td>meta</td><td>ubuntu-24.04</td><td>the version, whether this is a release commit (<code>Release &lt;version&gt;</code>, not tagged yet), and whether its code was already tested (below)</td></tr>
 <tr><td>test</td><td>Test workflow</td><td>Linux and macOS suites, and Linux under load (skipped for a release commit whose code was already tested)</td></tr>
+<tr><td>ui</td><td>ubuntu-24.04</td><td>build the UI once (<code>ui-edge</code>, or full <code>ui-release</code> for a release), check its size, and upload the assets plus commit/profile/SHA-256 manifest</td></tr>
 <tr><td>linux</td><td>ubuntu-22.04, ubuntu-22.04-arm</td><td><code>make deb-test</code>: the .debs and <code>carbon6-&lt;v&gt;-linux-&lt;arch&gt;.tar.gz</code>, built on Ubuntu 22.04 itself (its glibc is the minimum) with the cargo cache, then installed under systemd in a container, run, upgraded and removed</td></tr>
 <tr><td>macos</td><td>macos-15 (Apple Silicon)</td><td><code>make brew-test</code>: bottles and binary tarballs, with the cargo cache, then installed from a scratch tap, the head started with <code>brew services</code>, a worker attached, stopped with SIGTERM</td></tr>
 <tr><td>publish</td><td>ubuntu-24.04, only for a release commit, after all the others</td><td>tags <code>v&lt;version&gt;</code> on that commit, then <code>packaging/release/publish.sh</code> (§6) on the packages the other jobs built</td></tr>
 <tr><td>edge</td><td>ubuntu-24.04, for any other green push to main</td><td><code>packaging/release/edge.sh</code>: the rolling <code>edge</code> pre-release, replaced with this commit's packages and a signed <code>release.json</code>, for machines on the edge channel (docs/updates.md §3a)</td></tr>
 </tbody></table>
-<p>The packages are built in parallel with the tests, so a release is published about when its tests finish. Intel Macs are not built (since 0.3.10).</p>
+<p>The UI builds in parallel with the tests; native package builds start once the
+shared UI is ready. Publication waits for both tests and package smoke tests.
+Intel Macs are not built (since 0.3.10).</p>
 <p><strong>No second test run for a release.</strong> A release commit normally changes only the version (in <code>Cargo.toml</code> and <code>Cargo.lock</code>) and <code>CHANGELOG.md</code>. When that's all it changes, and CI already passed on the commit before it (the same code), <code>meta</code> says so and the tests are skipped. The packages are still built, since the version is compiled into them. Anything else in the diff, or no green run on the commit before (a release cut before the previous push finished CI), and the tests run as for any commit.</p>
 <p><strong>Dry run:</strong> started by hand (Actions → CI → Run workflow, or <code>gh workflow run ci.yml</code>), it tests and builds <code>main</code> and keeps the packages on the run. <code>publish</code> is skipped.</p>
 <h2 id="5-changelog">5. Changelog</h2>
