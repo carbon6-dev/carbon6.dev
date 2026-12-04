@@ -123,9 +123,33 @@ instead of trapping. Test the loader with
 <tr><td>publish</td><td>ubuntu-24.04, only for a release commit, after all the others</td><td>tags <code>v&lt;version&gt;</code> on that commit, then <code>packaging/release/publish.sh</code> (§6) on the packages the other jobs built</td></tr>
 <tr><td>edge</td><td>ubuntu-24.04, for any other green push to main</td><td><code>packaging/release/edge.sh</code>: the rolling <code>edge</code> pre-release, replaced with this commit's packages and a signed <code>release.json</code>, for machines on the edge channel (docs/updates.md §3a)</td></tr>
 </tbody></table>
-<p>The UI builds in parallel with the tests; native package builds start once the
-shared UI is ready. Publication waits for both tests and package smoke tests.
-Intel Macs are not built (since 0.3.10).</p>
+<p>The UI, tests and native package jobs start in parallel after <code>meta</code>. Native
+jobs restore their release cache, then <code>make build-before-ui</code> builds <code>c6</code>,
+<code>c6w</code>, and the head's native workspace dependencies (<code>c6-memex</code>, <code>c6-mcp</code>,
+including <code>c6-core/upgrade</code> and <code>c6-api/schema</code>). It uses the same release
+profile and <code>C6_BUILD_VERSION</code> as the final build so these outputs can be reused.
+Neither <code>c6-head</code> nor <code>c6h</code> is built in this phase: only the head embeds the UI.
+Head-only third-party dependencies not reached by this split remain in the final
+build; there is no dummy UI or unverified head build to invalidate later.</p>
+<p>Each native job then polls this run's jobs and artifacts every 20 seconds, for
+at most 45 minutes (<code>scripts/wait-ui-artifact.py</code>, with <code>actions: read</code> only).
+A failed/cancelled/skipped UI job fails the wait immediately. API errors,
+ambiguous/expired artifacts, or timeout also fail closed. Pagination is handled.
+<code>upload-artifact@v4</code> makes its immutable upload available through the REST API
+as soon as upload finishes, without waiting for job/workflow completion (see
+the action's README, “Improvements”, item 2). The download uses the exact
+artifact ID returned by the poll, from this repository and run, not a previous
+run or a moving name. A rerun may reuse this run's existing sealed artifact;
+its commit/profile/file set/hashes must still verify.</p>
+<p>After download, <code>ui-artifact.py verify</code> checks the commit, full <code>ui-release</code>
+profile, complete file set and SHA-256 hashes. <code>C6_UI_PREBUILT=1</code> stays set:
+the existing <code>make deb-test</code> / <code>make brew-test</code> and <code>c6-head</code> build script verify
+again, with no UI rebuild fallback. These finish <code>c6-head</code>/<code>c6h</code> and run the
+same package smoke tests as before. Native jobs have a 90-minute overall limit
+to accommodate the bounded wait plus compilation. <code>publish</code> and <code>edge</code>
+explicitly require the UI job, tests and both native jobs to succeed, so even
+a UI post-upload failure blocks publication. Intel Macs are not built (since
+0.3.10).</p>
 <p><strong>No second test run for a release.</strong> A release commit normally changes only the version (in <code>Cargo.toml</code> and <code>Cargo.lock</code>) and <code>CHANGELOG.md</code>. When that's all it changes, and CI already passed on the commit before it (the same code), <code>meta</code> says so and the tests are skipped. The packages are still built, since the version is compiled into them. Anything else in the diff, or no green run on the commit before (a release cut before the previous push finished CI), and the tests run as for any commit.</p>
 <p><strong>Dry run:</strong> started by hand (Actions → CI → Run workflow, or <code>gh workflow run ci.yml</code>), it tests and builds <code>main</code> and keeps the packages on the run. <code>publish</code> is skipped.</p>
 <h2 id="5-changelog">5. Changelog</h2>
