@@ -3,16 +3,16 @@
 <h2 id="1-goals">1. Goals</h2>
 <ul>
 <li><strong>One command cuts a release:</strong> <code>make release BUMP=minor</code> pushes a release commit. CI does the rest: tests, every package, smoke tests, then the tag, the GitHub release and the Homebrew tap.</li>
-<li><strong>Built once, published in minutes.</strong> Every push to <code>main</code> builds its packages while its tests run. A release commit is tagged and published from those same packages as soon as all of it is green, with no second test run and no rebuild.</li>
+<li><strong>Built once, published in minutes.</strong> Every push to <code>main</code> builds its packages while its tests run. A release commit is tagged and published from those same packages as soon as all of it is green, without rebuilding them after tagging.</li>
 <li><strong>CI runs what you run.</strong> Each workflow step is a make target or a script under <code>packaging/</code>, so any CI failure can be reproduced with the same command on your machine.</li>
-<li><strong>Every change is tested</strong> on Linux and macOS, on every push to <code>main</code> and every pull request.</li>
+<li><strong>Every change is tested</strong> on Linux, on every push to <code>main</code> and every pull request. macOS tests run for platform-sensitive changes, nightly, manual runs, releases and version tags (docs/testing.md).</li>
 <li><strong>Nothing half-done.</strong> A release that fails before its tag leaves nothing behind. One that fails in CI publishes nothing, and the fix is a new patch release.</li>
 </ul>
 <p><strong>Not goals (for now):</strong> an apt repository (so <code>apt upgrade</code> would find new versions), signed packages, Docker images on a registry, Windows.</p>
 <h2 id="2-workflows">2. Workflows</h2>
 <table><thead><tr><th>Workflow</th><th>Runs on</th><th>Does</th></tr></thead><tbody>
 <tr><td><strong>CI</strong> (<code>.github/workflows/ci.yml</code>)</td><td>every push to <code>main</code>; or by hand, as a dry run</td><td>the tests, the packages, and for a release commit the tag and the publication (§4)</td></tr>
-<tr><td><strong>Test</strong> (<code>.github/workflows/test.yml</code>)</td><td>pull requests, and from CI</td><td><code>make check</code>, then <code>cargo test --locked</code> on Ubuntu 24.04 and macOS 15, and the suite again with every core busy (docs/testing.md)</td></tr>
+<tr><td><strong>Test</strong> (<code>.github/workflows/test.yml</code>)</td><td>pull requests, from CI, version tags, nightly and manual dispatch</td><td>Linux checks and workspace tests; macOS workspace tests when selected or forced, and Linux under load when selected (docs/testing.md)</td></tr>
 </tbody></table>
 <p><strong>Toolchain:</strong> the Rust version is set in one place, <code>rust-toolchain.toml</code>: rustup uses it for local builds, CI installs it through <code>.github/actions/rust</code>, and the Makefile passes it to the Docker builds (<code>RUST_VERSION</code>). Trunk's version comes from <code>docker/Dockerfile</code> (<code>TRUNK_VERSION</code>). So local, CI and Docker builds match.</p>
 <p><strong>UI transfer size:</strong> Trunk's <code>post_build</code> hook runs <code>scripts/precompress-ui.sh</code>
@@ -124,7 +124,7 @@ instead of trapping. Test the loader with
 <p>Pushing it is the release. <strong>CI</strong> runs for it as for any push to <code>main</code>:</p>
 <table><thead><tr><th>Job</th><th>Runner</th><th>Does</th></tr></thead><tbody>
 <tr><td>meta</td><td>ubuntu-24.04</td><td>the version, whether this is a release commit (<code>Release &lt;version&gt;</code>, not tagged yet), and whether its code was already tested (below)</td></tr>
-<tr><td>test</td><td>Test workflow</td><td>Linux and macOS suites, and Linux under load (skipped for a release commit whose code was already tested)</td></tr>
+<tr><td>test</td><td>Test workflow</td><td>Linux suite, selected macOS and Linux under-load coverage; releases always run both normal platform suites</td></tr>
 <tr><td>ui</td><td>ubuntu-24.04</td><td>build the UI once with full <code>ui-release</code> optimisation, check its size, and upload the assets plus commit/profile/SHA-256 manifest</td></tr>
 <tr><td>linux</td><td>ubuntu-22.04, ubuntu-22.04-arm</td><td><code>make deb-test</code>: the .debs and <code>carbon6-&lt;v&gt;-linux-&lt;arch&gt;.tar.gz</code>, built on Ubuntu 22.04 itself (its glibc is the minimum) with the cargo cache, then installed under systemd in a container, run, upgraded and removed</td></tr>
 <tr><td>macos</td><td>macos-15 (Apple Silicon)</td><td><code>make brew-test</code>: bottles and binary tarballs, with the cargo cache, then installed from a scratch tap, the head started with <code>brew services</code>, a worker attached, stopped with SIGTERM</td></tr>
@@ -174,7 +174,7 @@ to accommodate the bounded wait plus compilation. <code>publish</code> and <code
 explicitly require the UI job, tests and both native jobs to succeed, so even
 a UI post-upload failure blocks publication. Intel Macs are not built (since
 0.3.10).</p>
-<p><strong>No second test run for a release.</strong> A release commit normally changes only the version (in <code>Cargo.toml</code> and <code>Cargo.lock</code>) and <code>CHANGELOG.md</code>. When that's all it changes, and CI already passed on the commit before it (the same code), <code>meta</code> says so and the tests are skipped. The packages are still built, since the version is compiled into them. Anything else in the diff, or no green run on the commit before (a release cut before the previous push finished CI), and the tests run as for any commit.</p>
+<p><strong>Release coverage always runs.</strong> A release commit normally changes only the version (in <code>Cargo.toml</code> and <code>Cargo.lock</code>) and <code>CHANGELOG.md</code>. <code>meta</code> still records whether the code already passed CI before that version bump, but this does not skip release tests: Linux and macOS coverage both run, and publication waits for success. The packages are rebuilt too, since the version is compiled into them.</p>
 <p><strong>Dry run:</strong> started by hand (Actions → CI → Run workflow, or <code>gh workflow run ci.yml</code>), it tests and builds <code>main</code> and keeps the packages on the run. <code>publish</code> is skipped.</p>
 <h2 id="5-changelog">5. Changelog</h2>
 <ul>
