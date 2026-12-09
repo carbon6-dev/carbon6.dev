@@ -17,7 +17,7 @@ permission to continue an archived session.</p>
 link. Search matches open under the parent. Dormancy is not archival: an active
 root's build folders keep the existing recently-used protection and last-used
 cleanup rules, without keeping a finished subagent resident.</p>
-<p>Native sessions on every tool profile can use subagents, including GPT models on a ChatGPT connection (the Codex profile). Generic and Codex expose <code>task</code> and <code>send_message</code>; Claude exposes <code>Task</code> and <code>SendMessage</code>. Start or continue in the foreground, or set <code>run_in_background: true</code> for a pushed report. <code>bash_output</code> / <code>BashOutput</code> reads output or status, and <code>kill_shell</code> / <code>KillShell</code> stops a background subagent. These are the same implementations across profiles: named agents, allowed connections and templates, tool policies, depth, hop, concurrency and rate limits all apply unchanged. At the depth limit both start and message tools are removed, while output and stop remain available if the tool policy allows them.</p>
+<p>Native sessions on every tool profile can use subagents, including GPT models on a ChatGPT connection (the Codex profile). Generic and Codex expose <code>task</code> and <code>send_message</code>; Claude exposes <code>Task</code> and <code>SendMessage</code>. <code>Task</code> can start in the foreground or take <code>run_in_background: true</code> for a pushed report. <code>SendMessage</code> always returns immediately with a task ID; the report arrives as a notice. Use <code>wait_for</code> with that ID if you need to wait. <code>bash_output</code> / <code>BashOutput</code> reads output or status, and <code>kill_shell</code> / <code>KillShell</code> stops a background subagent. These are the same implementations across profiles: named agents, allowed connections and templates, tool policies, depth, hop, concurrency and rate limits all apply unchanged. At the depth limit both start and message tools are removed, while output and stop remain available if the tool policy allows them.</p>
 <h2 id="1-where-things-stand">1. Where things stand</h2>
 <p>What exists today (native sessions):</p>
 <ul>
@@ -46,7 +46,7 @@ cleanup rules, without keeping a finished subagent resident.</p>
 <li><strong>Delegation:</strong> one request that starts a turn in a subagent. It comes from a <code>Task</code> call (the first one), a <code>SendMessage</code> call from its parent, or a message from you. Each delegation causes one turn.</li>
 <li><strong>Report:</strong> the final nonempty assistant message of the final turn. No explicit report tool or special wording is required; local waiters and remote relays use the same extraction.</li>
 <li><strong>Outcome:</strong> how a delegation's turn ended: <code>completed</code>, <code>interrupted</code>, <code>failed</code> or <code>lost</code> (the existing <code>TurnEndReason</code>).</li>
-<li><strong>Waiting call:</strong> a foreground <code>Task</code> or <code>SendMessage</code> call in the parent that has not returned yet. It waits on exactly one delegation.</li>
+<li><strong>Waiting call:</strong> a foreground <code>Task</code> call in the parent that has not returned yet. It waits on exactly one delegation.</li>
 </ul>
 <h2 id="4-data-model">4. Data model</h2>
 <h3 id="worker-the-subagent-is-an-actor">Worker: the subagent is an actor</h3>
@@ -157,17 +157,17 @@ Subagents: 0199…a2 (interrupted), 0199…b7 (completed)
 <p>Stopping one subagent is the main new control: you can stop one that has gone off track without throwing away its parent's turn.</p>
 <h2 id="6-continuing-a-subagent">6. Continuing a subagent</h2>
 <h3 id="from-its-parent-sendmessage">From its parent: <code>SendMessage</code></h3>
-<p>A new tool, <code>SendMessage</code> in the Claude tool set and <code>send_message</code> in the others, with <code>to</code> (a subagent id) and <code>message</code>:</p>
+<p><code>SendMessage</code> in the Claude tool set (including Claude Code over MCP) and <code>send_message</code> in the others take <code>to</code> (a subagent session or background task ID) and <code>message</code>. The tool returns immediately with a new background task ID, including for remote/template subagents. The report arrives as a notice when the turn and any counted background work settle. Use <code>wait_for</code> with the returned task ID to wait explicitly. Legacy <code>run_in_background</code> arguments are ignored.</p>
 <ul>
-<li><strong>The subagent is idle:</strong> the message starts a new delegation, and its whole conversation continues with the same tools, agent and model. It also keeps the same cache key, so continuing it soon after reuses the prompt cache. The call waits for the report, unless <code>run_in_background</code> is set (then it is tracked like a background <code>Task</code>).</li>
-<li><strong>The subagent is running:</strong> the message goes into its inbox and arrives at its next model boundary. The call returns at once, whether <code>run_in_background</code> is omitted, false or true; its report arrives as a background notice when it finishes. Steering never waits for a running child's validation command or current turn.</li>
-<li><strong>Allowed targets:</strong> an agent can message only its own children (<code>parent_id</code> = caller). Messaging any other session is refused.</li>
+<li><strong>The subagent is idle, stopped, or lost:</strong> the message continues its conversation with the same tools, agent and model. It keeps the same cache key, so continuing it soon after reuses the prompt cache.</li>
+<li><strong>The subagent is running:</strong> the message goes into its inbox and arrives at its next model boundary. Steering never waits for a running child's validation command or current turn.</li>
+<li><strong>Allowed targets:</strong> an agent can message only its own children (<code>parent_id</code> = caller). If delivery fails, the background notice explains why.</li>
 </ul>
-<p>A user message also releases an idle-child foreground <code>Task</code> or <code>SendMessage</code>
+<p>A user message also releases a foreground <code>Task</code>
 wait: the same delegation continues in the background and its result arrives
 later as a notice. The built-in agent uses its existing task-notice path;
 Claude Code automatically applies <strong>Send now</strong> to carbon6-owned blocking MCP
-calls (<code>Task</code>, <code>SendMessage</code>, <code>wait_for</code>). Neither mechanism interrupts the
+calls (<code>Task</code>, <code>wait_for</code>). Neither mechanism interrupts the
 child. Other Claude Code tools retain their normal queued-message behavior.
 Remote background steers need an updated head and worker for call-specific
 report notices. A worker talking to an older head falls back to that head's
@@ -194,9 +194,9 @@ backfill of old lost reports. An unavailable local parent leaves a visible
 <strong>Subagent report delivery failed</strong> notice on the child and keeps the report
 pending. Remote delivery and rejection visibility are in remote-subagents.md
 §12. Delivery is at-least-once across crashes, not an exactly-once promise.</p>
-<p>The tool also preserves a report returned when a running snapshot becomes
-idle before <code>SendMessage</code> delivers its input, rather than replacing that report
-with a misleading “Sent” response.</p>
+<p>The acknowledgement means delivery has been queued, not that the child has
+received the message. The report is tracked by the returned task ID regardless
+of whether the message starts or joins a turn.</p>
 <p><code>bash_output</code> / <code>BashOutput</code> take a subagent id (a background task id or a session id). They return the digest above plus any new events since the last read, so a parent can check on a background subagent without waiting for it.</p>
 <p>Why a separate tool and not a <code>resume</code> parameter on <code>Task</code>:</p>
 <ul>
@@ -307,7 +307,7 @@ replaces stale prose with a neutral status, not another parent wake.</p>
 <ul>
 <li><strong>The parent rewinds past a Task call.</strong> The subagent stays (the logs are append-only), folded with the rewound events. Only you can continue it, since the parent no longer knows about it.</li>
 <li><strong>Edits run at the same time.</strong> Subagents still share the root's work tree, at any depth. Nothing changes here, but the digest lists only the subagent's own edits.</li>
-<li><strong><code>SendMessage</code> to a subagent the caller is waiting on.</strong> This can't happen, because a waiting caller isn't running. Two calls in one message that target the same idle subagent are refused for the second one ("already running").</li>
+<li><strong><code>SendMessage</code> while waiting.</strong> A parent blocked on a foreground <code>Task</code> cannot issue another call. <code>SendMessage</code> itself does not block the parent.</li>
 </ul>
 <h2 id="12-steps">12. Steps</h2>
 <p>As built: all six steps on 2026-10-14.</p>
