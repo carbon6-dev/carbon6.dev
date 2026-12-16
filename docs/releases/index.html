@@ -26,7 +26,7 @@ uncompressed release. <code>sh scripts/precompress-ui.sh [dist-directory]</code>
 used by size checks; an absent dist directory is a no-op. Test with
 <code>sh scripts/test-precompress-ui.sh</code>.</p>
 <p><strong>One UI per CI run:</strong> the early <code>ui</code> job on Ubuntu 24.04 runs <code>make ui</code> once,
-checks <code>scripts/ui-size.sh</code>, then uploads <code>ui-dist</code>. Edge, dry-run and release
+reports <code>scripts/ui-size.sh</code>, then uploads <code>ui-dist</code>. Edge, dry-run and release
 builds all select the full <code>ui-release</code> profile (fat LTO, one codegen unit).
 Both Linux architectures and macOS download the very same bytes into
 <code>crates/c6-ui/dist</code>, including every Brotli sidecar. Native packaging no longer
@@ -54,8 +54,15 @@ run with <code>python3 scripts/test-ui-artifact.py</code> (also run in the UI jo
 independent and unchanged. Packaging jobs now wait for <code>ui</code>, so their shorter
 durations do not equal end-to-end savings; the single UI build remains on the
 critical path. Artifact transfer and hashing add overhead, and the shared job
-is a dependency for all packages. The existing UI size ratchet applies to the
-selected profile, including edge; no budget increase is implicit in this change.</p>
+is a dependency for all packages. Raw WASM and Brotli size are tracked, not
+gated, for this same profile, including edge. The report prints byte counts
+and deltas against the previous successful main build's downloaded UI artifact.
+If that artifact cannot be retrieved, it explicitly labels its fallback to the
+recorded accepted build (73967bb6: 12,948,602 raw / 3,199,549 Brotli bytes).
+Local reports can select a comparison with <code>UI_SIZE_PREVIOUS_DIST</code> and identify
+it with <code>UI_SIZE_PREVIOUS_COMMIT</code>. There are no ceilings or growth-approval
+rules. Unavailable measurements do not fail CI. Manifest/seal, compression
+completeness, provenance and packaged-asset integrity checks still fail closed.</p>
 <p>The head embeds originals and sidecars. It negotiates <code>Accept-Encoding</code> qvalues,
 explicit exclusions, wildcards and identity, serves Brotli only when acceptable,
 and sends <code>Vary: Accept-Encoding</code> even for the original representation. MIME and

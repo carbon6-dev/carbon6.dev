@@ -149,7 +149,7 @@
 <li><strong>A separate <code>c6m</code> is turned away</strong> when it attaches ("the memex is part of the head now"). Moving an existing memex in, and removing <code>c6m</code>, is step 7.</li>
 <li><strong>Not yet:</strong> parsing and models still run where the memex ran, which is now the head's process. Steps 2 and 6 move them out to kits and system packages.</li>
 <li><strong>Deviation: collections stay in <code>c6h.db</code></strong> rather than moving into each realm's knowledge file (§3). Every settings list, the memory notes and the prompts are records of system collections, so moving collections would split the head's own configuration across per-realm files. The record mirror to search is in-process now, so it is synchronous rather than a fabric hop. One store for both is left as a follow-up.</li>
-<li><strong>Briefs and memory notes:</strong> with a knowledge store always present, every session gets a brief. Memory notes now always come in the session's Memory section (filtered by their scope), and briefs leave them out instead of repeating them. Before, a scoped note could show in an unrelated session's brief.</li>
+<li><strong>Briefs and memory notes:</strong> with a knowledge store always present, every session gets a brief. Memory notes now always come in the session's Memory section (filtered by their scope), and briefs leave them out instead of repeating them. Before, a scoped note could show in an unrelated session's brief. The <a href="https://github.com/carbon6-dev/carbon6/blob/main/docs/memory.md">memory design</a> keeps that boundary and proposes an index instead of full notes.</li>
 </ul>
 <h3 id="132-moving-an-existing-memex-in-and-removing-c6m-step-7">13.2 Moving an existing memex in, and removing c6m (step 7)</h3>
 <ul>
