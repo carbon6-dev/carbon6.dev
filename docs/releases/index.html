@@ -214,7 +214,7 @@ Also <strong><code>release.json</code></strong>, signed into <code>release.json.
 <p>The files on a release:</p>
 <table><thead><tr><th>File</th><th>What it is</th></tr></thead><tbody>
 <tr><td><code>c6h_&lt;v&gt;_amd64.deb</code>, <code>_arm64.deb</code> (and <code>c6w</code>, <code>c6</code>; <code>c6m</code> until 0.2.2, since the memex is part of the head)</td><td>Ubuntu packages with systemd units, for 22.04 and later</td></tr>
-<tr><td><code>carbon6-&lt;v&gt;-linux-amd64.tar.gz</code>, <code>-arm64</code></td><td>the four binaries, for Linux without packages</td></tr>
+<tr><td><code>carbon6-&lt;v&gt;-linux-amd64.tar.gz</code>, <code>-arm64</code></td><td>the four binaries, for Linux without packages. For Claude Code OAuth tokens install both sandbox dependencies separately on the head and workers (<code>sudo apt-get install -y bubblewrap socat</code>).</td></tr>
 <tr><td><code>c6h-&lt;v&gt;.arm64_big_sur.bottle.tar.gz</code> (and the others)</td><td>Homebrew bottles for Apple Silicon, macOS 11 and later</td></tr>
 <tr><td><code>c6h-&lt;v&gt;-darwin-arm64.tar.gz</code> (and the others)</td><td>each binary for macOS without Homebrew; also the formulas' source</td></tr>
 <tr><td><code>c6h.rb</code> and the other formulas</td><td>the formulas, as pushed to the tap</td></tr>
