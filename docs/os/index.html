@@ -19,9 +19,9 @@
 <tr><td>Organisation</td><td><strong>Realms</strong> (3)</td><td>New</td></tr>
 <tr><td>Processes</td><td>Sessions, subagents, side chats</td><td>Exists; gains a realm</td></tr>
 <tr><td>Machines</td><td>Workers, available to some realms or dedicated to one (3.2)</td><td>Exists; gains availability</td></tr>
-<tr><td>Programs</td><td>Skills, agents, commands, templates, workflows, hooks, MCP servers</td><td>Exists; realm-scoped (4.6)</td></tr>
+<tr><td>Programs</td><td>Skills, agents, commands, templates, hooks, MCP servers</td><td>Exists; realm-scoped (4.6)</td></tr>
 <tr><td>Files</td><td>Workers' file systems, session outputs</td><td>Exists</td></tr>
-<tr><td>Knowledge</td><td>The memex: items, graph, search, notes, trails, facts</td><td>Exists; partitioned by realm (4.7)</td></tr>
+<tr><td>Knowledge</td><td>The memex: items, graph, search, notes, trails; reference memory for environment facts</td><td>Exists; partitioned by realm (4.7)</td></tr>
 <tr><td>Structured storage</td><td><strong>Collections</strong> of typed records (4.1)</td><td>New</td></tr>
 <tr><td>Asking the user</td><td><strong>Decisions</strong> (4.2)</td><td>New; replaces approvals, action items and questions</td></tr>
 <tr><td>Events and scheduling</td><td><strong>Triggers</strong> (4.3)</td><td>Generalizes automations</td></tr>
@@ -47,10 +47,10 @@
 <p><strong>Owned by a realm:</strong></p>
 <ul>
 <li>sessions and their history (side chats and subagents stay in their parent's realm);</li>
-<li>the memex's contents: items, things and links, facts, notes, trails;</li>
+<li>the memex's contents: items, things and links, notes, trails;</li>
 <li>collections, records and series;</li>
 <li>decisions;</li>
-<li>programs: skills, agents, commands, templates, workflows, hooks, MCP servers;</li>
+<li>programs: skills, agents, commands, templates, hooks, MCP servers;</li>
 <li>triggers (automations);</li>
 <li>views;</li>
 <li>secrets, policies, budgets and memory notes.</li>
@@ -68,7 +68,7 @@
 <ul>
 <li><strong>root</strong> holds carbon6's own administration: workers, connections, sign-in, API tokens, realms and grants. It also holds the <strong>defaults every realm inherits</strong>: base skills, policies, the system prompts and the briefing guidance. Sessions don't run in root, except the assistant's administration conversations (3.6).</li>
 <li><strong>home</strong> is where everything that exists today moves (3.10), and it's the default realm for new sessions. Your mail, calendar, contacts and photos live here.</li>
-<li><strong>commons</strong> holds knowledge meant for every realm, such as facts about your infrastructure. Realms publish into it on purpose (3.7); nothing arrives there by default.</li>
+<li><strong>commons</strong> holds knowledge meant for every realm, such as facts about your infrastructure. Realms publish into it on purpose (3.7); nothing arrives there by default. An approved fact becomes a reviewed, globally scoped reference memory note in commons. Readers see that note, not a writable copy in each realm. Turning off commons reads excludes it.</li>
 </ul>
 <p><strong>Inheritance:</strong> configuration flows down from root. A realm can override what it inherits: a skill, agent or command with the same name and labels in the realm wins, and policies from root apply before the realm's own. <strong>Data never flows up on its own.</strong></p>
 <p><strong>Realms are flat:</strong> there are no sub-realms. This is easier to reason about, and nesting can come later if apps need it.</p>
@@ -141,7 +141,7 @@
 </ul>
 <h3 id="311-as-built-step-1">3.11 As built (step 1)</h3>
 <ul>
-<li><strong>Realms:</strong> a <code>realms</code> table in the head holds root and home. Migration <code>0028</code> gives sessions, memory notes, action items, automations, workflow runs, secrets and usage a <code>realm</code>. Everything moves to home, except the assistant's conversations, which do administration and move to root. API tokens get a <code>realm</code> that is empty for a root token, so every existing token stays a root token. Upgrade checks prove each move against the data.</li>
+<li><strong>Realms:</strong> a <code>realms</code> table in the head holds root and home. Migration <code>0028</code> gives sessions, memory notes, action items, automations, secrets and usage a <code>realm</code>. Everything moves to home, except the assistant's conversations, which do administration and move to root. API tokens get a <code>realm</code> that is empty for a root token, so every existing token stays a root token. Upgrade checks prove each move against the data.</li>
 <li><strong>Callers:</strong> the auth layer identifies a <code>Caller</code> for every request:
 <ul>
 <li><strong>Root callers:</strong> you, signed in (or with sign-in off), and a root token reach every realm.</li>
@@ -153,7 +153,7 @@
 <li><strong>Sessions:</strong>
 <ul>
 <li><strong>Where they run:</strong> a session runs in the realm it is created in: the API's <code>realm</code>, else the caller's, else home. Never root (only the assistant's conversations are there), and only in a realm that exists.</li>
-<li><strong>Inheritance:</strong> side chats and subagents take their parent's realm. Template runs, automations and workflow runs start their sessions in their own realm.</li>
+<li><strong>Inheritance:</strong> side chats and subagents take their parent's realm. Template runs and automations start their sessions in their own realm.</li>
 <li><strong>What a session gets:</strong> its realm's memory notes and secrets resolved from its realm, falling back to root's for names it hasn't set.</li>
 <li><strong>Secret requests:</strong> a worker asks for a secret on behalf of a session (<code>secret:NAME@&lt;session&gt;</code>), and the head uses that session's realm for lookup, including root fallback. Bare names from older workers are refused with a request to update. This checks delivery, not later file access or delegation.</li>
 </ul>
@@ -217,7 +217,7 @@
 </li>
 <li><strong>Knowledge:</strong> a session's (or a realm token's) memex search also searches the realms that granted it reads, limited to the grant's kinds. Hits from there carry <code>realm</code>. Getting an item by id falls back to those realms.</li>
 <li><strong>Operations:</strong> a granted operation runs in the realm that owns it, which is how a realm drafts mail through home's accounts. Each call is logged on the grant.</li>
-<li><strong>Requests:</strong> an agent's <code>grant_request</code> creates a requested grant and a decision (Allow or Deny). Your answer puts the grant in force, or denies it, and the session hears the answer as a message. Revoking a request settles its decision.</li>
+<li><strong>Administration:</strong> only you manage realm grants.</li>
 </ul>
 <h3 id="315-as-built-step-4d">3.15 As built (step 4d)</h3>
 <ul>
@@ -284,26 +284,25 @@ record_history(record_id, version, fields JSON, changed_by, changed_at)
 </ul>
 <h3 id="42-decisions">4.2 Decisions</h3>
 <p>A <strong>decision</strong> is any time carbon6 needs you.</p>
-<p>See <a href="https://github.com/carbon6-dev/carbon6/blob/main/docs/decisions.md">Decision cards</a> for the structured question contract, clarity
-rewriting, blocking-first and Review presentation, lifecycle and measurements.
+<p>See <a href="https://github.com/carbon6-dev/carbon6/blob/main/docs/decisions.md">Decision cards</a> for the structured question contract,
+blocking-first and Review presentation, lifecycle and measurements.
 In particular, closing a stale or superseded card is <strong>not</strong> an answer and must
 not be interpreted by an agent as a new user ruling.</p>
 <pre><code>decision(id, realm, kind /* approve | choose | provide | confirm | question */,
          title, document /* Markdown: the case, the evidence, the consequences */,
          options /* each with a label and what happens */, form /* fields, for provide and question */,
          default_on_expiry?, deadline?, priority, group,
-         asked_by /* session | workflow | trigger | policy | grant request */, context /* links */,
+         asked_by /* session | trigger | policy */, context /* links */,
          state /* open | answered | expired | withdrawn */, answer, note, answered_via, answered_at)
 </code></pre>
 <ul>
 <li><strong>One primitive for every kind of question.</strong> These existing features become kinds of decision, with the same list, the same notifications and the same links:
 <ul>
 <li>approving a tool call under a policy;</li>
-<li>a workflow's approve step;</li>
 <li>action items;</li>
 <li>the assistant's questions;</li>
 <li>confirming a destructive operation;</li>
-<li>grant requests and app installs.</li>
+<li>app installs.</li>
 </ul>
 </li>
 <li><strong>Answering:</strong> in the To do list (renamed Decisions), in the session or view that asked, or from a notification's signed link, so you can answer from your phone without opening carbon6.</li>
@@ -324,13 +323,12 @@ not be interpreted by an agent as a new user ruling.</p>
 <li><strong>What opens one</strong> (<code>decisions.rs</code>):
 <ul>
 <li><strong>A tool call held by a policy</strong> (<code>approval:&lt;session&gt;:&lt;call&gt;</code>): Allow or Deny, a one-hour deadline, default Deny.</li>
-<li><strong>A workflow's approve step</strong> (<code>workflow:&lt;run&gt;:&lt;step&gt;</code>): Go ahead or Stop.</li>
 <li><strong>The assistant's questions</strong> (<code>question:&lt;session&gt;:&lt;call&gt;</code>): its fields as a form. A question asking for a secret gets no form; it is answered in the conversation, and secrets are never stored in decisions.</li>
 <li><strong>An agent's <code>decision_request</code></strong> (<code>session:&lt;session&gt;:&lt;id&gt;</code>): non-blocking. The agent carries on, and the answer arrives in its session as a message ("Your question was answered (decision #N …)").</li>
 <li><strong><code>todo_add</code>, the memex's disputes, and you:</strong> nothing waits on these.</li>
 </ul>
 </li>
-<li><strong>Answering:</strong> answering one answers what waits on it (the approval, the workflow, the question, or a message to the session). If that fails, the decision stays open. One exception: a non-blocking agent question is still answered and recorded if its session has since been archived; undeliverable notification of that answer is logged as a warning, without unarchiving or queueing input. Other delivery failures still leave the question open. A task card's <strong>Do it here</strong> continues to refuse an archived session, showing the error while keeping <strong>Not now</strong> available. Answering the waiting thing elsewhere (in the session, through its link, or by it timing out) settles the decision. Answers are checked: an option must be one offered, required fields must be filled, choices must be valid, and there are no extra fields. Nothing that waits can be dismissed.</li>
+<li><strong>Answering:</strong> answering one answers what waits on it (the approval, the question, or a message to the session). If that fails, the decision stays open. One exception: a non-blocking agent question is still answered and recorded if its session has since been archived; undeliverable notification of that answer is logged as a warning, without unarchiving or queueing input. Other delivery failures still leave the question open. A task card's <strong>Do it here</strong> continues to refuse an archived session, showing the error while keeping <strong>Not now</strong> available. Answering the waiting thing elsewhere (in the session, through its link, or by it timing out) settles the decision. Answers are checked: an option must be one offered, required fields must be filled, choices must be valid, and there are no extra fields. Nothing that waits can be dismissed.</li>
 <li><strong>Deadlines:</strong> every half minute (<code>sweep</code>), an open decision past its deadline takes its default answer, or "no", and becomes expired.</li>
 <li><strong>Answer attribution:</strong> browser answers record <code>answered_via: "carbon6"</code>, in every realm and in the console. API-token answers use the token's display name (root and realm-limited tokens alike), trimmed and only if it is nonempty, at most 80 characters, and contains no control characters; otherwise they record <code>"an API token"</code>. This label is displayed as <code>(via …)</code>, never contains the token secret, and is independent of the realm being viewed.</li>
 <li><strong>Notifications:</strong> a new decision with options sends a <code>decision</code> notification (on by default), with a signed link (<code>/approve/{token}</code>, prefix <code>dc:</code>) whose page offers the options as buttons.</li>
@@ -349,7 +347,7 @@ not be interpreted by an agent as a new user ruling.</p>
 <tr><td>Memex</td><td>new items matching a query, as today's memex events</td></tr>
 </tbody></table>
 <table><thead><tr><th>Actions</th><th></th></tr></thead><tbody>
-<tr><td>Start</td><td>a template or a workflow, with the event as <code>{{input}}</code></td></tr>
+<tr><td>Start</td><td>a template, with the event as <code>{{input}}</code></td></tr>
 <tr><td>Write</td><td>create or update a record, with fields mapped from the event</td></tr>
 <tr><td>Record a value</td><td>add a point to a series</td></tr>
 <tr><td>Ask</td><td>open a decision</td></tr>
@@ -384,7 +382,7 @@ not be interpreted by an agent as a new user ruling.</p>
 </li>
 <li><strong>Actions:</strong>
 <ul>
-<li><strong>start:</strong> a template or workflow, as before. <code>{{input}}</code> is the event (a webhook's body, the mail summary, or the event as JSON), or <code>action_params.input</code> mapped from it.</li>
+<li><strong>start:</strong> a template, as before. <code>{{input}}</code> is the event (a webhook's body, the mail summary, or the event as JSON), or <code>action_params.input</code> mapped from it.</li>
 <li><strong>write:</strong> creates a record, or updates the one <code>id</code> names (merging fields).</li>
 <li><strong>ask:</strong> opens a decision.</li>
 <li><strong>notify:</strong> sends a notification as event <code>trigger</code>, which channels carry by default.</li>
@@ -485,7 +483,7 @@ threshold(series, condition /* e.g. sum over 7 days &lt; 10, no point for 2 hour
 <li><strong>The menu:</strong> "Views ▾" in the header lists the realm's views. Below the <code>xl</code> width, it and the less-used links go into the ☰ menu, which now shows at every width up to <code>xl</code> (the header no longer overlaps at 1024px).</li>
 </ul>
 <h3 id="46-programs">4.6 Programs</h3>
-<p>Skills, agents, commands, templates, workflows, hooks and MCP servers keep working as they do, but belong to a realm and inherit from root (3.3).</p>
+<p>Skills, agents, commands, templates, hooks and MCP servers keep working as they do, but belong to a realm and inherit from root (3.3).</p>
 <ul>
 <li><strong>System prompts are programs too.</strong> The prompts carbon6 itself uses become root skills you can edit or override per realm, never strings in code:
 <ul>
@@ -496,7 +494,6 @@ threshold(series, condition /* e.g. sum over 7 days &lt; 10, no point for 2 hour
 <li>the compaction prompt.</li>
 </ul>
 </li>
-<li><strong>A workflow's approve step</strong> becomes a decision (4.2).</li>
 </ul>
 <h4 id="as-built-step-2c">As built (step 2c)</h4>
 <ul>
@@ -572,7 +569,6 @@ contents:
   skills: [...]
   agents: [...]
   templates: [...]
-  workflows: [...]
   triggers: [...]
   policies: [...]
   budgets: [...]
@@ -597,7 +593,7 @@ contents:
 <ul>
 <li><strong>Packages are JSON</strong> in the shape of 5.1: <code>app</code>, <code>version</code>, <code>description</code>, <code>realm</code> (default: the app's name), and <code>needs</code> (secrets, workers, grants).
 <ul>
-<li><strong><code>contents</code>:</strong> <code>collections</code>, <code>series</code>, <code>triggers</code>, <code>memory</code>, <code>records</code> (to start with, by collection), and any settings list by its key: views, skills, agents, commands, hooks, mcp_servers, templates, workflows, policies, routes, prices, budgets.</li>
+<li><strong><code>contents</code>:</strong> <code>collections</code>, <code>series</code>, <code>triggers</code>, <code>memory</code>, <code>records</code> (to start with, by collection), and any settings list by its key: views, skills, agents, commands, hooks, mcp_servers, templates, policies, routes, prices, budgets.</li>
 </ul>
 </li>
 <li><strong>Install</strong> (<code>POST /api/v1/apps</code>, or Settings → System → Apps: paste or load a file, Plan, Install…):
@@ -618,7 +614,7 @@ contents:
 </li>
 <li><strong>Remove</strong> (<code>DELETE /api/v1/apps/{realm}</code>) is a decision that says what goes and suggests an export first.
 <ul>
-<li><strong>What it deletes:</strong> the realm's sessions (with their events), triggers and runs, workflow runs, decisions, collections and records, series and points, secrets, tokens, the realm, and its memex knowledge.</li>
+<li><strong>What it deletes:</strong> the realm's sessions (with their events), triggers and runs, decisions, collections and records, series and points, secrets, tokens, the realm, and its memex knowledge.</li>
 <li><strong>What ends or is kept:</strong> its grants end, workers and connections kept to it serve every realm again, and model usage stays in the ledger.</li>
 <li><strong>When it refuses:</strong> while any of its sessions runs.</li>
 </ul>
@@ -719,7 +715,7 @@ contents:
 <li><strong>Gates</strong> are agents' <code>decision_request</code>s with a <code>group</code> (gate-1 … gate-5) and the record in their context. Decision triggers filter on the group and the option, and map the context into the next template's input.</li>
 <li><strong>Fixed while writing them:</strong>
 <ul>
-<li>Templates and workflows a realm brings were never used: running one read home's list. Now runs, triggers and workflow checks use the realm's own list plus root's.</li>
+<li>Templates a realm brings were never used: running one read home's list. Now runs and triggers use the realm's own list plus root's.</li>
 <li>Budgets in a realm's own list were ignored. Now they apply to that realm's sessions, and the usage report shows them as <code>name (realm x)</code>.</li>
 <li>Memex events (mail arriving) reached only the realm that owns the knowledge. Now a realm granted reads of that kind hears them too, and each one is logged on the grant.</li>
 </ul>
@@ -748,7 +744,7 @@ contents:
 <table><thead><tr><th>Today</th><th>Becomes</th></tr></thead><tbody>
 <tr><td>Labels as the only scope</td><td>Labels inside realms</td></tr>
 <tr><td>Memex scopes by label</td><td>Realm + grants, with label scopes inside a realm</td></tr>
-<tr><td>Tool-call approvals, action items, workflow approve steps, assistant questions</td><td>Kinds of decision</td></tr>
+<tr><td>Tool-call approvals, action items, assistant questions</td><td>Kinds of decision</td></tr>
 <tr><td>Automations (schedules, webhooks, memex events)</td><td>Triggers, with more events and actions</td></tr>
 <tr><td>Usage</td><td>Series and thresholds</td></tr>
 <tr><td>Settings shared by everything</td><td>Root defaults, inherited and overridden per realm</td></tr>
@@ -768,7 +764,7 @@ contents:
 </li>
 <li><strong>Decisions:</strong> the primitive, batching and digests, answering by link.
 <ul>
-<li><strong>Ports:</strong> tool-call approvals, action items, workflow approve steps, the assistant's questions, confirmations of destructive operations, the memex review queue and fact disputes.</li>
+<li><strong>Ports:</strong> tool-call approvals, action items, the assistant's questions, confirmations of destructive operations, the memex review queue and fact disputes.</li>
 </ul>
 </li>
 <li><strong>Realms you can create, grants and commons:</strong> the realm switcher; workers and connections available per realm; the four grant modes, provenance, the log; the commons review queue. Grant requests are decisions (3), and realms differ by configuration (2).</li>
@@ -829,9 +825,9 @@ contents:
 </ul>
 <h3 id="122-duplicates-of-a-primitive-rebuild-on-it">12.2 Duplicates of a primitive: rebuild on it</h3>
 <table><thead><tr><th>Built today</th><th>Duplicates</th><th>Becomes</th></tr></thead><tbody>
-<tr><td>Every list in Settings: MCP servers, skills, commands, agents, hooks, templates, workflows, notification channels, policies, model routes, prices, budgets, memex folders and scopes. Each has its own JSON blob, routes and hand-written form.</td><td>Collections</td><td>System collections, inherited from root and overridden per realm by one mechanism. Forms are generated from each schema. Presets and inline help become schema annotations (descriptions, examples) and preset records.</td></tr>
+<tr><td>Every list in Settings: MCP servers, skills, commands, agents, hooks, templates, notification channels, policies, model routes, prices, budgets, memex folders and scopes. Each has its own JSON blob, routes and hand-written form.</td><td>Collections</td><td>System collections, inherited from root and overridden per realm by one mechanism. Forms are generated from each schema. Presets and inline help become schema annotations (descriptions, examples) and preset records.</td></tr>
 <tr><td>Single settings: the public URL, web search, the assistant's model, memex settings</td><td>Collections</td><td>Records in a <code>config</code> system collection</td></tr>
-<tr><td>Tool-call approvals; action items (<code>todos</code>); workflow approve steps; the assistant's questions; the memex review queue (merge suggestions, low-confidence links, naming faces); fact disputes</td><td>Decisions</td><td>Kinds of decision: one list, one set of notifications, one way to answer</td></tr>
+<tr><td>Tool-call approvals; action items (<code>todos</code>); the assistant's questions; the memex review queue (merge suggestions, low-confidence links, naming faces); fact disputes</td><td>Decisions</td><td>Kinds of decision: one list, one set of notifications, one way to answer</td></tr>
 <tr><td>Automations, cron schedules, webhooks, memex events</td><td>Triggers</td><td>Triggers; schedules and webhooks are event sources</td></tr>
 <tr><td>Usage, model prices, budgets, host checks, the memex's model-call budget</td><td>Series</td><td>Series and thresholds</td></tr>
 <tr><td>Facts (a hand-built table with a strict schema, history and a memex mirror)</td><td>Collections</td><td>A <code>facts</code> collection; facts were the prototype of collections</td></tr>
@@ -840,7 +836,7 @@ contents:
 </tbody></table>
 <h4 id="as-built-step-2b">As built (step 2b)</h4>
 <ul>
-<li><strong>The lists are system collections:</strong> skills, agents, commands, hooks, MCP servers, templates, workflows, policies, model routes, prices, budgets, notification channels, hosts, and memex folders and scopes.
+<li><strong>The lists are system collections:</strong> skills, agents, commands, hooks, MCP servers, templates, policies, model routes, prices, budgets, notification channels, hosts, and memex folders and scopes.
 <ul>
 <li><strong>Where they live:</strong> policies, budgets, routes and prices in root, the rest in home (<code>lists.rs</code>).</li>
 <li><strong>Moving in:</strong> migration <code>0030</code> splits each stored list into records, in order (a new <code>position</code> column), and keeps the original values in <code>legacy_settings</code>. Checks prove every entry arrived unchanged and in order.</li>
@@ -868,7 +864,6 @@ contents:
 <table><thead><tr><th>Built today</th><th>Is really</th><th>Becomes</th></tr></thead><tbody>
 <tr><td>The assistant: runs inside the head on a hidden worker row, with its own tools</td><td>A program</td><td>A template with the catalog tools and a root skill, running in a realm (3.6). The kernel provides a way to run sessions inside the head, as a kind of worker.</td></tr>
 <tr><td>Notifications and web push</td><td>A service</td><td>A subscriber to events; channels are a collection</td></tr>
-<tr><td>Workflows</td><td>The shell</td><td>Kept as the way to combine programs. Approve steps are decisions, notify steps are trigger actions, and run state can be records.</td></tr>
 <tr><td>The memex's understanding steps (summaries, topics, commitments, captions, system pages)</td><td>Services, with prompts in code</td><td>Prompts become root skills; jobs start from ingest events through triggers</td></tr>
 <tr><td>Gmail, Calendar and Contacts sync</td><td>Drivers</td><td>Unchanged; they already store through the ingest handlers</td></tr>
 <tr><td>The mail client, calendar and photos pages</td><td>Built-in apps</td><td>Their rich UIs stay, using only public operations. Mail rules, "needs reply" and triage become triggers and views.</td></tr>
@@ -907,7 +902,7 @@ contents:
 <li><strong>Seeing them:</strong> <code>GET /api/v1/system/upgrades</code> (operation <code>system.upgrades</code>) and <strong>Settings → System</strong> list the head's and the memex's reports.</li>
 <li><strong>Test databases:</strong>
 <ul>
-<li><code>crates/c6-head/fixtures/c6h-v0027.db</code> and <code>crates/c6-memex/fixtures/memex-v0006.db</code> hold synthetic data in today's shape. A real head, worker and memex filled them through the API, then one synthetic row went into each table the API didn't reach. The head's includes a session waiting for approval and a workflow waiting at its approve step; the memex's includes a mail thread, documents, notes, a trail, and facts with a dispute.</li>
+<li><code>crates/c6-head/fixtures/c6h-v0027.db</code> and <code>crates/c6-memex/fixtures/memex-v0006.db</code> hold synthetic data in today's shape. A real head, worker and memex filled them through the API, then one synthetic row went into each table the API didn't reach. The head's includes a session waiting for approval; the memex's includes a mail thread, documents, notes, a trail, and facts with a dispute.</li>
 <li><strong>Regenerating them:</strong> the <code>make_head_fixture</code> and <code>make_memex_fixture</code> tests (<code>--ignored</code>) regenerate them. Run them before a step changes a schema, so the old shape is kept as a new file.</li>
 <li><strong>Testing against them:</strong> <code>head_fixtures_upgrade_and_serve</code> and <code>memex_fixtures_upgrade_and_serve</code> upgrade every saved database (with <code>--check</code> first, then for real). They then serve it, by starting a head on it and opening the memex's store, and check that its data comes back.</li>
 </ul>
@@ -917,13 +912,13 @@ contents:
 <h3 id="132-head-what-moves-where">13.2 Head: what moves where</h3>
 <table><thead><tr><th>Data today</th><th>After</th></tr></thead><tbody>
 <tr><td><code>sessions</code>, <code>events</code>, <code>run_sessions</code></td><td>Unchanged, in home</td></tr>
-<tr><td>Settings lists: <code>agents</code>, <code>commands</code>, <code>skills</code>, <code>hooks</code>, <code>mcp_servers</code>, <code>templates</code>, <code>workflows</code>, <code>memex_folders</code>, <code>memex_scopes</code></td><td>Records in system collections, in home (step 3)</td></tr>
+<tr><td>Settings lists: <code>agents</code>, <code>commands</code>, <code>skills</code>, <code>hooks</code>, <code>mcp_servers</code>, <code>templates</code>, <code>memex_folders</code>, <code>memex_scopes</code></td><td>Records in system collections, in home (step 3)</td></tr>
 <tr><td>Settings lists: <code>policies</code>, <code>budgets</code></td><td>Records in system collections, in root, so every realm inherits them (step 3)</td></tr>
 <tr><td>Settings lists: <code>routes</code>, <code>prices</code>, <code>channels</code>, <code>hosts</code></td><td>Records in system collections, in root (routes, prices) or home (channels, hosts) (step 3)</td></tr>
 <tr><td>Single settings: <code>public_url</code>, <code>web_search</code>, <code>assistant</code>, <code>memex</code></td><td>Records in the <code>config</code> collection, in root (step 3)</td></tr>
 <tr><td><code>memories</code></td><td>Records in the <code>memory</code> collection, in home (step 3)</td></tr>
 <tr><td><code>todos</code></td><td>Decisions, with kinds and states mapped and an id map (step 4)</td></tr>
-<tr><td>Pending tool-call approvals, and workflow runs waiting at an approve step (<code>workflow_runs</code>)</td><td>Open decisions, still answerable (step 4)</td></tr>
+<tr><td>Pending tool-call approvals</td><td>Open decisions, still answerable (step 4)</td></tr>
 <tr><td><code>automations</code>, <code>automation_runs</code></td><td>Triggers and their runs. Webhook URLs keep working: their stored hashes move unchanged (step 5)</td></tr>
 <tr><td><code>usage</code></td><td>Points in the spend and token series, by session, model and labels. Totals per day are checked against the old table (step 6)</td></tr>
 <tr><td><code>host_checks</code></td><td>Points in a <code>host_check</code> series by host (step 6)</td></tr>
@@ -959,7 +954,7 @@ contents:
 <tr><td>1</td><td>Root keeps no memex knowledge: its sessions' digests are no longer sent to the memex</td><td>Root is administration; the memex has no root partition</td></tr>
 <tr><td>1</td><td>The memex gets realm columns and a gatekeeper in step 1; per-realm queries and things keyed per realm come in step 4</td><td>Grants on memex data (step 4) redo the same queries; until a second realm can exist, only home's data is there and nothing can cross</td></tr>
 <tr><td>1</td><td>A realm-scoped token may read workers, connections and their models, commands, the catalog and the OpenAPI document</td><td>It needs them to start sessions; they hold no realm's data</td></tr>
-<tr><td>1</td><td>Usage, live updates, settings and workflows are root-only for tokens</td><td>They span realms, or are configuration (until step 2 makes configuration per realm)</td></tr>
+<tr><td>1</td><td>Usage, live updates, settings are root-only for tokens</td><td>They span realms, or are configuration (until step 2 makes configuration per realm)</td></tr>
 <tr><td>1</td><td>A valid token scopes even with sign-in off</td><td>A script given a realm's token expects to stay in that realm</td></tr>
 <tr><td>1</td><td>Secrets are asked for as <code>secret:NAME@&lt;session&gt;</code>, not with a new protocol field</td><td>Keeps the worker's per-session cache separate with no protocol change; older workers still get home's secrets</td></tr>
 <tr><td>1</td><td>Tokens cannot be limited to root</td><td>A root token is one with no realm</td></tr>
@@ -991,7 +986,7 @@ contents:
 <tr><td>4c</td><td>Changing or deleting another realm's records has no grant mode</td><td>The design's modes are read, append, snapshot and call; a realm that should change records owns them</td></tr>
 <tr><td>4c</td><td>A memex read grant with no kinds allows what the session may see anyway</td><td>The grant opens the realm; the session's scope still decides the kinds, as in its own realm</td></tr>
 <tr><td>4c</td><td>A granted mail or calendar operation also lets that call see email and events</td><td>The grant names the operation; without the kinds it could not work</td></tr>
-<tr><td>4c</td><td>Grants are root-only in the API; agents ask with <code>grant_request</code></td><td>Only you create grants (3.7)</td></tr>
+<tr><td>4c</td><td>Grants are root-only in the API</td><td>Only you create grants (3.7)</td></tr>
 <tr><td>4c</td><td>Searching across granted realms merges hits by score, each tagged with its realm</td><td>One search answers across what the realm may read, and you can see where each hit came from</td></tr>
 <tr><td>4d</td><td>Commons is a realm like any other, made on upgrade</td><td>Collections, knowledge, briefs and grants work there unchanged; only its rules differ</td></tr>
 <tr><td>4d</td><td>Reading commons needs no grant row; a per-realm switch turns it off</td><td>"Every realm reads commons by default; you can turn that off per realm" (3.7), without a grant per realm to manage</td></tr>
@@ -1028,7 +1023,7 @@ contents:
 <tr><td>9</td><td>Secrets are never part of a package or an install decision</td><td>Decisions are stored; secret values go in through Settings → Secrets only</td></tr>
 <tr><td>9</td><td>Removing keeps model usage in the ledger</td><td>Spend already happened; budgets and history should still see it</td></tr>
 <tr><td>9</td><td>Two test races fixed on the way (decisions, usage)</td><td>They read a result right after a signal that can arrive first; they now wait for the result itself</td></tr>
-<tr><td>10</td><td>A realm's templates and workflows are its own plus root's, not home's</td><td>Home is a realm like the others; an app must run with the templates it brought, and nothing of home's should leak into it</td></tr>
+<tr><td>10</td><td>A realm's templates are its own plus root's, not home's</td><td>Home is a realm like the others; an app must run with the templates it brought, and nothing of home's should leak into it</td></tr>
 <tr><td>10</td><td>Memex events reach realms granted reads of that kind</td><td>A read grant on mail is the permission to know about new mail; each event is logged on the grant</td></tr>
 <tr><td>10</td><td>The gaps the examples found are written down, not worked around in code</td><td>They need new primitives (finer grant scopes, lookups in filters, per-dimension and series-to-series thresholds, date events); the examples work around them in configuration</td></tr>
 </tbody></table>

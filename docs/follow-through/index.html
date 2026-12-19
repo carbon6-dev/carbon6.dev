@@ -106,7 +106,7 @@
 </ul>
 <h2 id="6-environment-knowledge">6. Environment knowledge</h2>
 <h3 id="61-what-is-kept">6.1 What is kept</h3>
-<p>All of it lives in the memex.</p>
+<p>The graph and trails live in the memex. Environment facts live in Memory as reference notes. <code>knowledge_record</code>, <code>knowledge_list</code>, <code>knowledge_verify</code> and <code>knowledge_set</code> operate on those notes by id. Search and read them with the memory tools. The structured <code>fact</code> field keeps the evidence, check, status, validity, system keys, applicable labels and conditions. Retired notes are archived, not erased.</p>
 <ul>
 <li><strong>Systems</strong> are things:
 <ul>
@@ -124,7 +124,6 @@
 </li>
 <li><strong>Facts</strong> are claims about a system, with their evidence, status, scope and volatility (below). For example: "workflows carry the commit as label <code>git-sha</code>".</li>
 <li><strong>Procedures</strong> are short how-tos linked to a system ("get a failed step's logs", "re-run CI"), kept as notes or trails.</li>
-<li><strong>System pages</strong> are a living summary per system, written by the memex's understanding model from its facts, and editable by you.</li>
 </ul>
 <p>Never values of secrets: only the name of the carbon6 secret that holds one.</p>
 <h3 id="62-how-a-fact-is-known-its-status">6.2 How a fact is known (its status)</h3>
@@ -161,12 +160,11 @@
 <ul>
 <li><strong>New facts replace old ones.</strong> A new observation about the same thing ends the old fact's validity (<code>valid_to</code>, which links already have) instead of standing beside it.</li>
 <li><strong>Contradictions become <code>disputed</code>,</strong> with an action item; nothing is overwritten silently.</li>
-<li><strong>System pages</strong> are rewritten from current facts when they change.</li>
 <li><strong>Duplicates</strong> (the same claim found by two sessions) are merged, keeping both pieces of evidence.</li>
 </ul>
 <h3 id="66-use">6.6 Use</h3>
 <ul>
-<li><strong>Session briefs</strong> include the repo's environment knowledge: the systems around <code>repo:…</code> in the graph, their pages, key procedures, and facts with their status and age.</li>
+<li><strong>Session briefs</strong> include relevant reference notes with their status and age.</li>
 <li><strong>The setup playbook and self-repair</strong> start from it.</li>
 <li><strong>Any session can search or ask</strong> about it ("how do I get CI logs for app?"), as can the assistant.</li>
 </ul>
@@ -209,8 +207,8 @@
 <li><strong>Knowledge and action items:</strong>
 <ul>
 <li>facts with status, scope, volatility and evidence;</li>
-<li>a memex tool to record facts;</li>
-<li>curation (replacing, disputes, system pages, re-checks when used);</li>
+<li>a memory tool to record facts;</li>
+<li>curation (replacing, disputes, re-checks when used);</li>
 <li>knowledge in briefs;</li>
 <li>the action items list, with sessions started from items.</li>
 </ul>
